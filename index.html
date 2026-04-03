@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASH Quiz - Integrated Learning Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'd-primary': '#111827',
+                        'd-secondary': '#1f2937',
+                        'd-tertiary': '#374151',
+                        'd-text': '#f3f4f6',
+                        'd-hover': '#4b5563',
+                        'accent-green': '#10b981',
+                        'accent-red': '#ef4444',
+                        'accent-blue': '#6366f1',
+                        'accent-yellow': '#f59e0b',
+                        'accent-purple': '#a855f7',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: var(--bg-primary);
+            background-image: linear-gradient(135deg, var(--bg-primary) 10%, #0f172a 90%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 0.5rem;
+            font-family: 'Inter', sans-serif;
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        :root {
+            --bg-primary: #111827;
+            --bg-secondary: #1f2937;
+            --bg-tertiary: #374151;
+            --text-color: #f3f4f6;
+            --border-color: #374151;
+            --hover-color: #4b5563;
+        }
+
+        .light-mode {
+            --bg-primary: #f3f4f6;
+            --bg-secondary: #ffffff;
+            --bg-tertiary: #e5e7eb;
+            --text-color: #1f2937;
+            --border-color: #d1d5db;
+            --hover-color: #d1d5db;
+        }
+
+        #app-wrapper {
+            background-color: var(--bg-secondary);
+            opacity: 0;
+            transition: opacity 0.5s ease-in;
+        }
+        aside {
+            background-color: var(--bg-secondary);
+            border-right-color: var(--border-color);
+        }
+        main {
+            background-color: var(--bg-primary);
+        }
+        .card-container {
+            background-color: var(--bg-tertiary);
+            color: var(--text-color);
+        }
+        .card-shadow {
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+        }
+
+        .nav-link {
+            transition: all 0.2s;
+        }
+        .nav-link.active {
+            background-color: var(--bg-tertiary);
+            border-left: 4px solid #6366f1;
+            font-weight: 700;
+        }
+        .nav-link:hover:not(.active) {
+            background-color: var(--hover-color);
+        }
+
+        .option-button {
+            transition: all 0.2s ease-in-out;
+            background-color: var(--bg-primary);
+            border-color: var(--border-color);
+            color: var(--text-color);
+        }
+        .option-button:not(.selected):hover {
+            transform: translateY(-2px);
+            background-color: var(--hover-color);
+        }
+        .selected {
+            border-width: 3px;
+            border-color: #6366f1;
+        }
+        .correct, .incorrect {
+            color: #1f2937;
+        }
+
+        #splash-screen {
+            z-index: 9999;
+            opacity: 1;
+            transition: opacity 0.7s ease-out;
+            background-image: linear-gradient(135deg, var(--bg-primary) 10%, #0f172a 90%);
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+        #splash-logo {
+            animation: pulse 1.5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="splash-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center">
+        <svg id="splash-logo" class="w-20 h-20 md:w-28 md:h-28 text-accent-blue" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M50 5 L 90 95 L 10 95 Z" fill="currentColor" opacity="0.9"/>
+            <path d="M 50 25 C 50 15, 65 35, 65 50 C 65 65, 35 65, 35 50 C 35 35, 50 15, 50 25 M 55 60 L 65 70" stroke="var(--bg-primary)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 40 45 L 60 45 M 50 45 L 50 75" class="text-accent-green" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1 class="text-4xl md:text-5xl font-extrabold mt-6 text-white tracking-widest">ASH QUIZ</h1>
+        <div class="mt-4 text-gray-400">Loading your knowledge challenge...</div>
+    </div>
+
+    <div id="auth-overlay" class="fixed inset-0 z-[10000] hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm"></div>
+        <div class="relative h-full w-full flex items-center justify-center p-4">
+            <div class="w-full max-w-md card-container rounded-2xl p-6 md:p-8 border border-border-color/60 card-shadow">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center">
+                        <div class="w-10 h-10 rounded-xl bg-accent-blue/20 flex items-center justify-center mr-3">
+                            <span class="text-accent-blue font-extrabold">ASH</span>
+                        </div>
+                        <div>
+                            <h2 id="auth-title" class="text-xl font-extrabold">Welcome back</h2>
+                            <p class="text-xs text-gray-400">Sign in to sync your progress.</p>
+                        </div>
+                    </div>
+                    <button id="auth-close" class="px-3 py-2 rounded-lg hover:bg-hover-color/60 transition text-sm hidden">Not now</button>
+                </div>
+
+                <div class="flex gap-2 mb-5">
+                    <button id="auth-tab-signin" class="flex-1 px-4 py-2 rounded-xl font-semibold bg-accent-blue text-white">Sign in</button>
+                    <button id="auth-tab-signup" class="flex-1 px-4 py-2 rounded-xl font-semibold bg-hover-color/40 hover:bg-hover-color/60 transition">Create account</button>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-xs text-gray-400">Email</label>
+                        <input id="auth-email" type="email" autocomplete="email" class="w-full mt-1 p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-accent-blue/50"
+                               style="background-color: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-color);"
+                               placeholder="you@example.com" />
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-400">Password</label>
+                        <input id="auth-password" type="password" autocomplete="current-password" class="w-full mt-1 p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-accent-blue/50"
+                               style="background-color: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-color);"
+                               placeholder="••••••••" />
+                        <p class="text-xs text-gray-500 mt-2">Minimum 6 characters.</p>
+                    </div>
+                </div>
+
+                <div id="auth-error" class="hidden mt-4 p-3 rounded-xl text-sm border border-accent-red/40 bg-accent-red/10 text-d-text"></div>
+
+                <button id="auth-submit" class="mt-5 w-full px-6 py-3 bg-accent-green text-white font-bold rounded-xl shadow-lg hover:bg-emerald-600 transition duration-200">
+                    Continue
+                </button>
+
+                <button id="auth-guest" class="mt-3 w-full px-6 py-3 rounded-xl font-semibold border border-border-color/60 hover:bg-hover-color/40 transition">
+                    Continue as guest
+                    <span class="text-xs text-gray-400 font-normal block mt-1">Progress saves only on this device</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-wrapper" class="w-full max-w-7xl flex h-[calc(100vh-1rem)] md:h-[90vh] rounded-2xl overflow-hidden card-shadow hidden">
+
+        <aside class="w-20 md:w-64 p-4 flex flex-col justify-between border-r transition-all duration-300 flex-shrink-0">
+            <div>
+                <div class="mb-8 flex items-center justify-center md:justify-start">
+                    <svg class="w-8 h-8 md:w-10 md:h-10 shrink-0" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M50 5 L 90 95 L 10 95 Z" class="text-accent-blue" fill="currentColor" opacity="0.9"/>
+                        <path d="M 50 25 C 50 15, 65 35, 65 50 C 65 65, 35 65, 35 50 C 35 35, 50 15, 50 25 M 55 60 L 65 70" stroke="var(--bg-secondary)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M 40 45 L 60 45 M 50 45 L 50 75" class="text-accent-green" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <div class="ml-3 hidden md:block">
+                        <h1 class="text-xl font-extrabold tracking-tight leading-none">
+                            <span class="text-accent-blue">ASH</span>
+                        </h1>
+                        <p class="text-sm font-semibold tracking-widest text-accent-green leading-none">QUIZ</p>
+                    </div>
+                </div>
+
+                <nav class="space-y-2">
+                    <button id="nav-dashboard" class="nav-link w-full flex items-center p-3 text-sm md:text-base rounded-lg transition duration-150">
+                        <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><path d="M9 18V9m3 9v-6m3 6v-3"/></svg>
+                        <span class="ml-3 hidden md:inline">Dashboard</span>
+                    </button>
+                    <button id="nav-select" class="nav-link w-full flex items-center p-3 text-sm md:text-base rounded-lg transition duration-150">
+                        <svg class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="M12 20v2"/><path d="M20 12h2"/><path d="M2 12h2"/><circle cx="12" cy="12" r="8"/><path d="M15 9l-6 6"/><path d="M9 9l6 6"/></svg>
+                        <span class="ml-3 hidden md:inline">New Quiz</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="mt-8 pt-4 border-t border-border-color">
+                <button id="theme-toggle" class="nav-link w-full flex items-center p-3 text-sm md:text-base rounded-lg hover:bg-hover-color transition duration-150 mb-4">
+                    <svg id="sun-icon" class="w-6 h-6 shrink-0 hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2m8.5-6.5h-2m-13 0h-2M4.2 4.2l1.4 1.4m14.2 14.2l-1.4-1.4m0-14.2l-1.4 1.4M5.6 18.4l1.4-1.4"/></svg>
+                    <svg id="moon-icon" class="w-6 h-6 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg>
+                    <span id="theme-text" class="ml-3 hidden md:inline">Light Mode</span>
+                </button>
+                <div class="flex items-center space-x-3 p-2">
+                    <div class="w-8 h-8 bg-accent-green rounded-full flex items-center justify-center text-sm font-bold text-d-primary">A</div>
+                    <div class="hidden md:block">
+                        <div id="user-label" class="text-sm truncate">Guest</div>
+                        <button id="sign-in" class="text-xs text-gray-400 hover:text-d-text transition">Sign in</button>
+                        <button id="sign-out" class="text-xs text-gray-400 hover:text-d-text transition hidden">Sign out</button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <main id="content-area" class="flex-1 p-4 md:p-8 overflow-y-auto">
+
+            <div id="screens">
+                
+                <div id="dashboard-screen" class="current-screen">
+                    <h2 class="text-3xl md:text-4xl font-bold mb-6 md:mb-8 border-b pb-3 border-border-color">Your Dashboard</h2>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8 md:mb-10">
+                        <div class="card-container p-5 rounded-xl shadow-lg border-t-4 border-accent-blue">
+                            <p class="text-xs md:text-sm text-gray-400 mb-1">Quizzes Completed</p>
+                            <p id="stat-completed" class="text-2xl md:text-3xl font-extrabold">0</p>
+                        </div>
+                        <div class="card-container p-5 rounded-xl shadow-lg border-t-4 border-accent-green">
+                            <p class="text-xs md:text-sm text-gray-400 mb-1">Overall Accuracy Rate</p>
+                            <p id="stat-accuracy" class="text-2xl md:text-3xl font-extrabold">0%</p>
+                        </div>
+                        <div class="card-container p-5 rounded-xl shadow-lg border-t-4 border-accent-red">
+                            <p class="text-xs md:text-sm text-gray-400 mb-1">Max Score Achieved</p>
+                            <p id="stat-highest" class="text-2xl md:text-3xl font-extrabold">0/0</p>
+                        </div>
+                        <div class="card-container p-5 rounded-xl shadow-lg border-t-4 border-accent-blue">
+                            <p class="text-xs md:text-sm text-gray-400 mb-1">Best Quiz Performance</p>
+                            <p id="stat-best-quiz" class="text-2xl md:text-3xl font-extrabold">--</p>
+                        </div>
+                    </div>
+
+                    <h3 class="text-xl md:text-2xl font-bold mb-4 border-b pb-2 border-border-color">Recent Quiz Activity (Last 3)</h3>
+                    <div id="quiz-history-container" class="space-y-4">
+                        <div class="text-gray-400 text-center py-4" id="no-history-message">No quizzes completed yet.</div>
+                    </div>
+
+                    <div class="card-container p-6 md:p-8 rounded-xl flex flex-col md:flex-row items-center justify-between mt-6 md:mt-8">
+                        <p class="text-lg md:text-xl font-semibold mb-4 md:mb-0 text-center md:text-left">Ready for a new topic challenge?</p>
+                        <button id="dashboard-select-quiz" class="w-full md:w-auto px-6 py-3 bg-accent-blue text-white font-bold rounded-xl shadow-lg hover:bg-indigo-600 transition duration-200">
+                            Explore Quizzes
+                        </button>
+                    </div>
+                </div>
+
+                <div id="select-screen" class="hidden">
+                    <h2 class="text-3xl md:text-4xl font-bold mb-6 md:mb-8 border-b pb-3 border-border-color">Select Your Challenge</h2>
+                    <div id="quiz-list-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-4 md:gap-6">
+                    </div>
+                </div>
+
+                <div id="quiz-area" class="hidden">
+                    <header class="mb-6 border-b pb-4 border-border-color">
+                        <h2 id="quiz-title" class="text-xl md:text-2xl font-bold"></h2>
+                        <div id="progress-text" class="text-sm text-gray-400 mt-2"></div>
+                        <div class="h-2 w-full bg-border-color/50 rounded-full mt-2 overflow-hidden">
+                            <div id="progress-bar" class="h-full bg-accent-blue transition-all duration-500 ease-in-out" style="width: 0%;"></div>
+                        </div>
+                    </header>
+
+                    <div id="question-text" class="text-lg md:text-xl font-semibold mb-6 p-4 card-container rounded-lg border-l-4 border-accent-blue">
+                    </div>
+
+                    <div id="options-container" class="grid gap-3 md:gap-4 mb-6">
+                    </div>
+                    
+                    <div id="subjective-input-area" class="hidden mb-6">
+                        <textarea id="subjective-answer" class="w-full p-4 rounded-xl text-sm md:text-lg resize-none" 
+                                style="min-height: 150px; background-color: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-color);"
+                                placeholder="Type your detailed answer here..."></textarea>
+                        <button id="submit-subjective" disabled class="mt-4 px-5 py-2 bg-gray-500 text-gray-300 font-semibold rounded-full shadow-md transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center text-sm md:text-base mx-auto">
+                            Submit Answer
+                        </button>
+                        <div id="subjective-feedback" class="mt-4 p-4 rounded-lg hidden" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-color);">
+                            <p class="font-semibold text-accent-blue">Model Answer:</p>
+                            <p id="model-answer-text" class="mt-2 text-sm"></p>
+                            <p class="mt-4 font-semibold text-accent-red">Self-Assessment:</p>
+                            <p class="text-xs text-gray-400 mb-2">Did your answer cover the key points of the model answer?</p>
+                            <div class="flex space-x-4">
+                                <button id="mark-correct" class="flex-1 px-4 py-2 bg-accent-green text-white font-bold rounded-lg hover:bg-emerald-600 transition duration-150">Mark as Correct</button>
+                                <button id="mark-incorrect" class="flex-1 px-4 py-2 bg-accent-red text-white font-bold rounded-lg hover:bg-rose-600 transition duration-150">Mark as Incorrect</button>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <div class="flex justify-between items-center pt-4 border-t border-border-color">
+                        <div id="message-box" class="text-sm font-medium h-6 flex items-center">
+                        </div>
+                        <button id="next-button" disabled class="px-5 py-2 bg-gray-500 text-gray-300 font-semibold rounded-full shadow-md transition duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center text-sm md:text-base">
+                            Next
+                            <svg class="ml-2 w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="results-screen" class="hidden text-center py-6 md:py-10">
+                    <h2 id="results-title" class="text-3xl md:text-4xl font-extrabold mb-4"></h2>
+                    <p id="results-score" class="text-xl md:text-2xl font-bold mb-6 md:mb-8"></p>
+                    <button id="results-dashboard-button" class="w-full md:w-auto px-8 py-3 bg-accent-blue text-white font-bold rounded-xl shadow-lg hover:bg-indigo-600 transform hover:scale-105 transition duration-200 flex items-center justify-center mx-auto">
+                        <svg class="mr-2 w-5 h-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><path d="M9 18V9m3 9v-6m3 6v-3"/></svg>
+                        Back to Dashboard
+                    </button>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        let supabaseClient = null;
+        let currentUser = null;
+        let currentQuizId = null;
+        let currentQuiz = null;
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let answered = false;
+        let userStats = {
+            history: [],
+            overallHighestAbsolute: { score: 0, total: 0, title: '' }, 
+            overallHighestPercentage: { percentage: 0, score: 0, total: 0, title: '' }
+        };
+
+        const allQuizzes = [
+            {
+                id: 'quiz-history',
+                title: 'World History Fundamentals',
+                icon: '<svg class="w-6 h-6 mr-3 text-accent-blue" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+                description: 'Test your knowledge on key events and dates from ancient to modern history.',
+                type: 'mcq',
+                questions: [
+                    { question: "In what year did the World War II officially end?", options: ["1943", "1945", "1950", "1939"], correct: "1945" },
+                    { question: "The Great Wall of China was primarily built during which dynasty?", options: ["Han", "Ming", "Qing", "Tang"], correct: "Ming" },
+                    { question: "Who was the first emperor of Rome?", options: ["Julius Caesar", "Nero", "Augustus", "Constantine"], correct: "Augustus" },
+                    { question: "What document declared American independence from Great Britain?", options: ["The Bill of Rights", "The Constitution", "The Federalist Papers", "The Declaration of Independence"], correct: "The Declaration of Independence" },
+                    { question: "The Renaissance began in which country?", options: ["France", "England", "Italy", "Spain"], correct: "Italy" }
+                ]
+            },
+            {
+                id: 'quiz-science',
+                title: 'Core Science Concepts',
+                icon: '<svg class="w-6 h-6 mr-3 text-accent-green" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+                description: 'Questions covering basic physics, chemistry, and biology principles.',
+                type: 'mcq',
+                questions: [
+                    { question: "What is the chemical symbol for water?", options: ["W", "O2", "H2O", "C2H5OH"], correct: "H2O" },
+                    { question: "What is the process by which plants make their own food?", options: ["Respiration", "Transpiration", "Photosynthesis", "Germination"], correct: "Photosynthesis" },
+                    { question: "Which force keeps the planets in orbit around the Sun?", options: ["Magnetism", "Air Pressure", "Gravity", "Tension"], correct: "Gravity" },
+                    { question: "What is the smallest bone in the human body?", options: ["Femur", "Stapes", "Cranium", "Humerus"], correct: "Stapes" },
+                    { question: "An object in motion stays in motion unless acted upon by an external force. This is which of Newton's Laws?", options: ["First", "Second", "Third", "Fourth"], correct: "First" }
+                ]
+            },
+            {
+                id: 'quiz-cs',
+                title: 'Computer Science Basics',
+                icon: '<svg class="w-6 h-6 mr-3 text-accent-yellow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><polyline points="10 13 14 13 10 17 14 17"/></svg>',
+                description: 'Test your fundamental knowledge of programming and computing concepts.',
+                type: 'mcq',
+                questions: [
+                    { question: "What does 'CPU' stand for?", options: ["Central Processing Unit", "Central Power Utility", "Computer Personal User", "Core Program Update"], correct: "Central Processing Unit" },
+                    { question: "Which programming language is often used for front-end web development?", options: ["Python", "Java", "C++", "JavaScript"], correct: "JavaScript" },
+                    { question: "What data structure operates on a 'Last-In, First-Out' (LIFO) principle?", options: ["Queue", "Stack", "Tree", "Array"], correct: "Stack" },
+                    { question: "In computing, what is 'API' an acronym for?", options: ["Advanced Program Interface", "Application Protocol Instruction", "Application Programming Interface", "Automated Process Integration"], correct: "Application Programming Interface" },
+                    { question: "Which unit is used to measure the clock speed of a processor?", options: ["Volts", "Amperes", "Hertz", "Watts"], correct: "Hertz" }
+                ]
+            },
+            {
+                id: 'quiz-lit',
+                title: 'Classic Literature & Authors',
+                icon: '<svg class="w-6 h-6 mr-3 text-accent-purple" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="10" y1="9" x2="16" y2="9"/><line x1="10" y1="15" x2="16" y2="15"/></svg>',
+                description: 'Explore foundational works of fiction and their renowned creators.',
+                type: 'mcq',
+                questions: [
+                    { question: "Who wrote the novel 'Pride and Prejudice'?", options: ["Emily Bronte", "Jane Austen", "Louisa May Alcott", "Virginia Woolf"], correct: "Jane Austen" },
+                    { question: "What is the primary setting for George Orwell's '1984'?", options: ["Oceania", "Eurasia", "Eastasia", "Panem"], correct: "Oceania" },
+                    { question: "The character Captain Ahab is central to which American novel?", options: ["The Great Gatsby", "Moby Dick", "The Scarlet Letter", "Adventures of Huckleberry Finn"], correct: "Moby Dick" },
+                    { question: "In Shakespeare's tragedies, which character famously says, 'To be, or not to be'?", options: ["Macbeth", "Othello", "King Lear", "Hamlet"], correct: "Hamlet" },
+                    { question: "Who is the author of the epic poem 'The Odyssey'?", options: ["Virgil", "Socrates", "Plato", "Homer"], correct: "Homer" }
+                ]
+            },
+            {
+                id: 'quiz-geo',
+                title: 'World Geography Challenge',
+                icon: '<svg class="w-6 h-6 mr-3 text-accent-red" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 11 12 14 15 11"/></svg>',
+                description: 'Identify capitals, countries, and major geographical features.',
+                type: 'mcq',
+                questions: [
+                    { question: "What is the capital city of Canada?", options: ["Toronto", "Vancouver", "Ottawa", "Montreal"], correct: "Ottawa" },
+                    { question: "Which river flows through Cairo, Egypt?", options: ["Amazon", "Tigris", "Nile", "Congo"], correct: "Nile" },
+                    { question: "What is the largest desert in the world (excluding the polar regions)?", options: ["Gobi Desert", "Kalahari Desert", "Arabian Desert", "Sahara Desert"], correct: "Sahara Desert" },
+                    { question: "Which country is bordered by 14 other countries?", options: ["Russia", "China", "Brazil", "Germany"], correct: "China" },
+                    { question: "What is the term for a narrow strip of land connecting two larger landmasses?", options: ["Peninsula", "Archipelago", "Isthmus", "Plateau"], correct: "Isthmus" }
+                ]
+            },
+            {
+                id: 'quiz-subjective',
+                title: 'Subjective Critical Thinking',
+                icon: '<svg class="w-6 h-6 mr-3 text-accent-purple" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h0a6 6 0 0 1-6-6V4h12v10a6 6 0 0 1-6 6zM5 19l19-14M19 19L5 5"/></svg>',
+                description: 'Open-ended questions requiring detailed, self-assessed answers.',
+                type: 'subjective',
+                questions: [
+                    { question: "Explain the main differences between object-oriented programming (OOP) and functional programming.", modelAnswer: "OOP focuses on objects, which bundle data and methods, and concepts like encapsulation, inheritance, and polymorphism. Functional programming (FP) focuses on functions, immutability, and avoiding shared state, treating computation as the evaluation of mathematical functions. FP languages often use concepts like pure functions, map, reduce, and filter." },
+                    { question: "Discuss the potential ethical implications of widespread Artificial Intelligence (AI) deployment in the workplace.", modelAnswer: "Ethical implications include job displacement and widening economic inequality, algorithmic bias leading to unfair hiring/promotion, lack of transparency (the 'black box' problem), and issues of accountability when an AI makes a critical error." },
+                    { question: "Describe the primary factors that led to the collapse of the Roman Empire in the West.", modelAnswer: "Key factors include internal political instability and corruption, military overextension and the cost of defense, economic troubles (inflation, excessive taxation), social problems (wealth gap, decline of civic virtue), and successive invasions by various barbarian tribes." }
+                ]
+            }
+        ];
+
+        const body = document.body;
+        const appWrapper = document.getElementById('app-wrapper');
+        const splashScreen = document.getElementById('splash-screen');
+        const authOverlay = document.getElementById('auth-overlay');
+        const signInBtn = document.getElementById('sign-in');
+        const signOutBtn = document.getElementById('sign-out');
+        const userLabel = document.getElementById('user-label');
+        const nextButton = document.getElementById('next-button');
+        const optionsContainer = document.getElementById('options-container');
+        const subjectiveInputArea = document.getElementById('subjective-input-area');
+        const subjectiveAnswerTextarea = document.getElementById('subjective-answer');
+        const submitSubjectiveButton = document.getElementById('submit-subjective');
+        const subjectiveFeedbackDiv = document.getElementById('subjective-feedback');
+        const markCorrectButton = document.getElementById('mark-correct');
+        const markIncorrectButton = document.getElementById('mark-incorrect');
+
+        const initSupabaseClient = async () => {
+            try {
+                const res = await fetch('/api/env', { cache: 'no-store' });
+                if (!res.ok) throw new Error('Failed to load env');
+                const env = await res.json();
+                supabaseClient = window.supabase.createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY);
+                return supabaseClient;
+            } catch { return null; }
+        };
+
+        const updateAuthUI = () => {
+            if (currentUser) {
+                userLabel.textContent = currentUser.email || 'Signed in';
+                signOutBtn.classList.remove('hidden');
+                signInBtn.classList.add('hidden');
+            } else {
+                userLabel.textContent = 'Guest';
+                signOutBtn.classList.add('hidden');
+                signInBtn.classList.remove('hidden');
+            }
+        };
+
+        const revealApp = () => {
+            appWrapper.classList.remove('hidden');
+            appWrapper.style.opacity = '1';
+        };
+
+        const showScreen = (screenId) => {
+            document.querySelectorAll('#screens > div').forEach(div => div.classList.add('hidden'));
+            document.getElementById(`${screenId}-screen`)?.classList.remove('hidden');
+            if (screenId === 'quiz') document.getElementById('quiz-area').classList.remove('hidden');
+        };
+
+        // FIXED SIGN OUT LOGIC
+        signOutBtn.addEventListener('click', async () => {
+            if (supabaseClient) {
+                await supabaseClient.auth.signOut();
+            }
+            currentUser = null;
+            updateAuthUI();
+            window.location.reload(); 
+        });
+
+        document.getElementById('auth-guest').addEventListener('click', () => {
+            authOverlay.classList.add('hidden');
+            revealApp();
+            showScreen('dashboard');
+        });
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initSupabaseClient();
+            if (supabaseClient) {
+                const { data } = await supabaseClient.auth.getSession();
+                currentUser = data?.session?.user ?? null;
+                updateAuthUI();
+                supabaseClient.auth.onAuthStateChange((_event, session) => {
+                    currentUser = session?.user ?? null;
+                    updateAuthUI();
+                    if (currentUser) {
+                        authOverlay.classList.add('hidden');
+                        revealApp();
+                        showScreen('dashboard');
+                    }
+                });
+            }
+            document.getElementById('splash-screen').classList.add('hidden');
+            if (currentUser) {
+                revealApp();
+                showScreen('dashboard');
+            } else {
+                authOverlay.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('nav-dashboard').addEventListener('click', () => showScreen('dashboard'));
+        document.getElementById('nav-select').addEventListener('click', () => showScreen('select'));
+        document.getElementById('theme-toggle').addEventListener('click', () => body.classList.toggle('light-mode'));
+    </script>
+</body>
+</html>
